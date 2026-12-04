@@ -13,8 +13,8 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/yama6a/gokit/httpserver"
-	"github.com/yama6a/gokit/zapx"
+	"github.com/yama6a/gokit/v2/httpserver"
+	"github.com/yama6a/gokit/v2/zapx"
 
 	"github.com/yama6a/gha-status-exporter/internal/config"
 	"github.com/yama6a/gha-status-exporter/internal/github"

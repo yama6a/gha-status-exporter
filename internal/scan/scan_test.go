@@ -473,6 +473,21 @@ func TestRateLimitStopsTheScan(t *testing.T) {
 	require.Len(t, h.f.requests(), before, "a scan below the reserve sends nothing")
 }
 
+func TestRetryAfterDate(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	reset := time.Now().Add(time.Hour).UTC()
+	h.f.fail("/users/yama6a", http.StatusTooManyRequests, http.Header{"Retry-After": {reset.Format(http.TimeFormat)}})
+
+	err := h.s.Scan(t.Context())
+
+	var ge *github.Error
+	require.ErrorAs(t, err, &ge)
+	require.Equal(t, github.ReasonRateLimited, ge.Reason)
+	require.WithinDuration(t, reset, ge.Reset, 2*time.Second)
+}
+
 func TestScanBelowReserveIsSkipped(t *testing.T) {
 	t.Parallel()
 
