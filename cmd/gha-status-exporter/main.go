@@ -16,7 +16,6 @@ import (
 	"github.com/yama6a/gokit/v2/httpserver"
 	"github.com/yama6a/gokit/v2/zapx"
 
-	"github.com/yama6a/gha-status-exporter/internal/config"
 	"github.com/yama6a/gha-status-exporter/internal/github"
 	"github.com/yama6a/gha-status-exporter/internal/metrics"
 	"github.com/yama6a/gha-status-exporter/internal/scan"
@@ -38,9 +37,9 @@ func run() error {
 		return nil
 	}
 
-	cfg, err := config.Load()
+	cfg, err := parseConfig(os.Args[1:], os.Getenv)
 	if err != nil {
-		return fmt.Errorf("config: %w", err)
+		return err
 	}
 	log := zapx.New(zapx.Options{Level: cfg.LogLevel})
 	defer func() { _ = log.Sync() }()

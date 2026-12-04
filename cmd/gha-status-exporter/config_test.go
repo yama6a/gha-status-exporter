@@ -1,4 +1,4 @@
-package config_test
+package main
 
 import (
 	"testing"
@@ -6,46 +6,40 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zapcore"
-
-	"github.com/yama6a/gha-status-exporter/internal/config"
 )
 
-func setEnv(t *testing.T, kv map[string]string) {
-	t.Helper()
-	for _, k := range []string{
-		"GHA_STATUS_OWNER", "GHA_STATUS_TOKEN", "GHA_STATUS_SCAN_INTERVAL",
-		"GHA_STATUS_RATE_LIMIT_RESERVE", "GHA_STATUS_MAX_RUN_AGE", "GHA_STATUS_LISTEN", "GHA_STATUS_LOG_LEVEL",
-	} {
-		t.Setenv(k, kv[k])
-	}
+func parse(env map[string]string, args ...string) (config, error) {
+	return parseConfig(args, func(k string) string { return env[k] })
 }
 
-func TestLoadDefaults(t *testing.T) {
-	setEnv(t, map[string]string{"GHA_STATUS_OWNER": "yama6a", "GHA_STATUS_TOKEN": "t"})
+func TestParseConfigDefaults(t *testing.T) {
+	t.Parallel()
 
-	c, err := config.Load()
+	c, err := parse(map[string]string{"GHA_STATUS_OWNER": "yama6a", "GHA_STATUS_TOKEN": "t", "GHA_STATUS_LISTEN": ""})
 	require.NoError(t, err)
-	require.Equal(t, config.Config{
+	require.Equal(t, config{
 		Owner: "yama6a", Token: "t", ScanInterval: 5 * time.Minute, RateLimitReserve: 1000,
 		Listen: ":8080", LogLevel: zapcore.InfoLevel,
 	}, c)
 }
 
-func TestLoadOverrides(t *testing.T) {
-	setEnv(t, map[string]string{
+func TestParseConfigOverrides(t *testing.T) {
+	t.Parallel()
+
+	c, err := parse(map[string]string{
 		"GHA_STATUS_OWNER": "o", "GHA_STATUS_TOKEN": "t", "GHA_STATUS_SCAN_INTERVAL": "30s",
 		"GHA_STATUS_RATE_LIMIT_RESERVE": "0", "GHA_STATUS_LISTEN": ":9", "GHA_STATUS_LOG_LEVEL": "debug",
-	})
-
-	c, err := config.Load()
+	}, "--listen", ":10")
 	require.NoError(t, err)
 	require.Equal(t, 30*time.Second, c.ScanInterval)
 	require.Zero(t, c.RateLimitReserve)
-	require.Equal(t, ":9", c.Listen)
+	require.Equal(t, ":10", c.Listen)
 	require.Equal(t, zapcore.DebugLevel, c.LogLevel)
 }
 
-func TestLoadMaxRunAge(t *testing.T) {
+func TestParseConfigMaxRunAge(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		in   string
 		want time.Duration
@@ -57,15 +51,18 @@ func TestLoadMaxRunAge(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			setEnv(t, map[string]string{"GHA_STATUS_OWNER": "o", "GHA_STATUS_TOKEN": "t", "GHA_STATUS_MAX_RUN_AGE": tt.in})
-			c, err := config.Load()
+			t.Parallel()
+
+			c, err := parse(map[string]string{"GHA_STATUS_OWNER": "o", "GHA_STATUS_TOKEN": "t", "GHA_STATUS_MAX_RUN_AGE": tt.in})
 			require.NoError(t, err)
 			require.Equal(t, tt.want, c.MaxRunAge)
 		})
 	}
 }
 
-func TestLoadErrors(t *testing.T) {
+func TestParseConfigErrors(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name string
 		env  map[string]string
@@ -82,8 +79,9 @@ func TestLoadErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			setEnv(t, tt.env)
-			_, err := config.Load()
+			t.Parallel()
+
+			_, err := parse(tt.env)
 			require.Error(t, err)
 		})
 	}

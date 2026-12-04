@@ -39,15 +39,17 @@ counts only completed runs.
 
 ## Configuration
 
-| Env | Default | Meaning |
-|---|---|---|
-| `GHA_STATUS_OWNER` | required | user or org whose repos are watched |
-| `GHA_STATUS_TOKEN` | required | fine-grained personal access token |
-| `GHA_STATUS_SCAN_INTERVAL` | `5m` | time between scan starts |
-| `GHA_STATUS_RATE_LIMIT_RESERVE` | `1000` | skip a scan while fewer API requests than this remain |
-| `GHA_STATUS_MAX_RUN_AGE` | `0` | drop a workflow whose deciding run was created longer ago than this. The age counts from creation, so re-running an old run does not bring it back. A Go duration such as `192h`, or whole days such as `8d`. `0` is off |
-| `GHA_STATUS_LISTEN` | `:8080` | probes and `/metrics` |
-| `GHA_STATUS_LOG_LEVEL` | `info` | zap level |
+Each setting is an env var or a flag. A flag wins over its env var. An empty env var counts as unset.
+
+| Env | Flag | Default | Meaning |
+|---|---|---|---|
+| `GHA_STATUS_OWNER` | `--owner` | required | user or org whose repos are watched |
+| `GHA_STATUS_TOKEN` | `--token` | required | fine-grained personal access token |
+| `GHA_STATUS_SCAN_INTERVAL` | `--scan-interval` | `5m` | time between scan starts |
+| `GHA_STATUS_RATE_LIMIT_RESERVE` | `--rate-limit-reserve` | `1000` | skip a scan while fewer API requests than this remain |
+| `GHA_STATUS_MAX_RUN_AGE` | `--max-run-age` | `0` | drop a workflow whose deciding run was created longer ago than this. The age counts from creation, so re-running an old run does not bring it back. A Go duration such as `192h`, or whole days such as `8d`. `0` is off |
+| `GHA_STATUS_LISTEN` | `--listen` | `:8080` | probes and `/metrics` |
+| `GHA_STATUS_LOG_LEVEL` | `--log-level` | `info` | zap level |
 
 A workflow that has not run for a long time, for example in a repo whose Actions are disabled, stops alerting once
 its deciding run is older than the max age. The exporter then drops both series and does not fall back to an older run.
