@@ -1,6 +1,7 @@
 package metrics_test
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -8,8 +9,6 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/yama6a/gha-status-exporter/internal/github"
 	"github.com/yama6a/gha-status-exporter/internal/metrics"
 )
 
@@ -28,25 +27,27 @@ func TestStartState(t *testing.T) {
 	out := scrape(t, metrics.New("v1.2.3"))
 
 	require.Contains(t, out, `gha_exporter_build_info{version="v1.2.3"} 1`)
+	require.Contains(t, out, "go_build_info{")
 	require.Contains(t, out, "gha_exporter_scan_success 0")
-	require.NotContains(t, out, "gha_exporter_last_success_timestamp_seconds ")
-	for _, r := range github.Reasons() {
-		require.Contains(t, out, `gha_exporter_scan_errors_total{reason="`+r+`"} 0`)
-	}
+	require.Contains(t, out, `gha_exporter_job_last_success_timestamp_seconds{task="scan"} 0`)
+	require.Contains(t, out, `gha_exporter_job_runs_total{result="error",task="scan"} 0`)
 }
 
-func TestLastSuccessAppearsAfterAGoodScan(t *testing.T) {
+func TestScanDone(t *testing.T) {
 	t.Parallel()
 
 	m := metrics.New("dev")
-	start := time.Unix(1700000000, 0)
 
-	m.ScanDone(start, start.Add(3*time.Second), false)
-	require.NotContains(t, scrape(t, m), "gha_exporter_last_success_timestamp_seconds ")
-
-	m.ScanDone(start, start.Add(3*time.Second), true)
+	m.ScanDone(time.Now(), errors.New("boom"))
 	out := scrape(t, m)
-	require.Contains(t, out, "gha_exporter_last_success_timestamp_seconds 1.700000003e+09")
-	require.Contains(t, out, "gha_exporter_scan_duration_seconds 3")
+	require.Contains(t, out, "gha_exporter_scan_success 0")
+	require.Contains(t, out, `gha_exporter_job_runs_total{result="error",task="scan"} 1`)
+	require.Contains(t, out, `gha_exporter_job_last_success_timestamp_seconds{task="scan"} 0`)
+
+	m.ScanDone(time.Now(), nil)
+	out = scrape(t, m)
 	require.Contains(t, out, "gha_exporter_scan_success 1")
+	require.Contains(t, out, `gha_exporter_job_runs_total{result="success",task="scan"} 1`)
+	require.Contains(t, out, `gha_exporter_job_duration_seconds_count{task="scan"} 2`)
+	require.NotContains(t, out, `gha_exporter_job_last_success_timestamp_seconds{task="scan"} 0`)
 }

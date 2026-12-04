@@ -26,16 +26,18 @@ counts only completed runs.
 | `gha_workflow_last_run_timestamp_seconds` | gauge | same | `updated_at` of that run |
 | `gha_exporter_build_info` | gauge | `version` | always 1 |
 | `gha_exporter_scan_success` | gauge | none | 1 if the last scan read every repo, else 0. Starts at 0 |
-| `gha_exporter_last_success_timestamp_seconds` | gauge | none | end of the last scan that read every repo. Absent until the first one |
-| `gha_exporter_scan_errors_total` | counter | `reason` | `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `server`, `transport`, `decode` |
+| `gha_exporter_job_runs_total` | counter | `task="scan"`, `result` | scans by result, `success` or `error` |
+| `gha_exporter_job_duration_seconds` | histogram | `task="scan"` | length of each scan |
+| `gha_exporter_job_last_success_timestamp_seconds` | gauge | `task="scan"` | end of the last scan that read every repo. 0 until the first one |
 | `gha_exporter_repos` | gauge | none | repos in the last scan, after filtering |
 | `gha_exporter_rate_limit_remaining` | gauge | none | last `x-ratelimit-remaining` |
-| `gha_exporter_scan_duration_seconds` | gauge | none | length of the last scan |
 
 - `workflow` is the file name, such as `build-push.yaml`. `workflow_name` is the display name.
 - A workflow with no decisive run in its last 20 completed runs has no series.
 - A repo that fails to read keeps its previous series and sets `gha_exporter_scan_success` to 0.
   A repo that leaves the list loses its series.
+- The `job_*` series come from `gokit/jobmetrics`. `/metrics` also has the Go, process and `go_build_info` series.
+- The log line `scan failed` holds the reason of a failed scan.
 
 ## Configuration
 

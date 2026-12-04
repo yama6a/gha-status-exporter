@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/yama6a/gha-status-exporter/internal/github"
+	"github.com/yama6a/gokit/v2/jobmetrics"
+	"github.com/yama6a/gokit/v2/promreg"
 )
 
 // Workflow is the state of one workflow on its repo's default branch.
@@ -28,18 +28,19 @@ type Workflow struct {
 type Metrics struct {
 	reg         *prometheus.Registry
 	workflows   *workflowCollector
+	scan        *jobmetrics.Job
 	scanSuccess prometheus.Gauge
 	repos       prometheus.Gauge
 	remaining   prometheus.Gauge
-	duration    prometheus.Gauge
-	errors      *prometheus.CounterVec
 }
 
 // New registers every series. The build_info gauge carries version.
 func New(version string) *Metrics {
+	reg := promreg.New()
 	m := &Metrics{
-		reg:       prometheus.NewRegistry(),
+		reg:       reg,
 		workflows: &workflowCollector{},
+		scan:      jobmetrics.New(reg, "gha_exporter", "scan"),
 		scanSuccess: prometheus.NewGauge(prometheus.GaugeOpts{
 			Name: "gha_exporter_scan_success",
 			Help: "1 if the last scan read every repo, else 0.",
@@ -52,17 +53,6 @@ func New(version string) *Metrics {
 			Name: "gha_exporter_rate_limit_remaining",
 			Help: "Last x-ratelimit-remaining.",
 		}),
-		duration: prometheus.NewGauge(prometheus.GaugeOpts{
-			Name: "gha_exporter_scan_duration_seconds",
-			Help: "Length of the last scan.",
-		}),
-		errors: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Name: "gha_exporter_scan_errors_total",
-			Help: "Failed requests during scans, by reason.",
-		}, []string{"reason"}),
-	}
-	for _, r := range github.Reasons() {
-		m.errors.WithLabelValues(r)
 	}
 
 	info := prometheus.NewGauge(prometheus.GaugeOpts{
@@ -72,10 +62,7 @@ func New(version string) *Metrics {
 	})
 	info.Set(1)
 
-	m.reg.MustRegister(
-		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.workflows, info, m.scanSuccess, m.repos, m.remaining, m.duration, m.errors,
-	)
+	reg.MustRegister(m.workflows, info, m.scanSuccess, m.repos, m.remaining)
 	return m
 }
 
@@ -97,20 +84,14 @@ func (m *Metrics) SetRepos(n int) { m.repos.Set(float64(n)) }
 // SetRemaining sets the last known API quota.
 func (m *Metrics) SetRemaining(n int) { m.remaining.Set(float64(n)) }
 
-// CountError adds one failed request with the given reason.
-func (m *Metrics) CountError(reason string) { m.errors.WithLabelValues(reason).Inc() }
-
-// ScanDone records the end of a scan that started at start.
-func (m *Metrics) ScanDone(start, end time.Time, ok bool) {
-	m.duration.Set(end.Sub(start).Seconds())
-	if !ok {
+// ScanDone records a scan that started at start and ended with err.
+func (m *Metrics) ScanDone(start time.Time, err error) {
+	m.scan.Observe(start, err)
+	if err != nil {
 		m.scanSuccess.Set(0)
 		return
 	}
 	m.scanSuccess.Set(1)
-	m.workflows.mu.Lock()
-	m.workflows.lastSuccess = end
-	m.workflows.mu.Unlock()
 }
 
 var (
@@ -120,25 +101,21 @@ var (
 		workflowLabels, nil)
 	timestampDesc = prometheus.NewDesc("gha_workflow_last_run_timestamp_seconds",
 		"updated_at of the latest decisive completed run.", workflowLabels, nil)
-	lastSuccessDesc = prometheus.NewDesc("gha_exporter_last_success_timestamp_seconds",
-		"End of the last scan that read every repo.", nil, nil)
 )
 
 type workflowCollector struct {
-	mu          sync.Mutex
-	snapshot    []Workflow
-	lastSuccess time.Time
+	mu       sync.Mutex
+	snapshot []Workflow
 }
 
 func (c *workflowCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- failedDesc
 	ch <- timestampDesc
-	ch <- lastSuccessDesc
 }
 
 func (c *workflowCollector) Collect(ch chan<- prometheus.Metric) {
 	c.mu.Lock()
-	snapshot, lastSuccess := c.snapshot, c.lastSuccess
+	snapshot := c.snapshot
 	c.mu.Unlock()
 
 	for _, w := range snapshot {
@@ -149,8 +126,5 @@ func (c *workflowCollector) Collect(ch chan<- prometheus.Metric) {
 		}
 		ch <- prometheus.MustNewConstMetric(failedDesc, prometheus.GaugeValue, failed, labels...)
 		ch <- prometheus.MustNewConstMetric(timestampDesc, prometheus.GaugeValue, float64(w.Updated.Unix()), labels...)
-	}
-	if !lastSuccess.IsZero() {
-		ch <- prometheus.MustNewConstMetric(lastSuccessDesc, prometheus.GaugeValue, float64(lastSuccess.Unix()))
 	}
 }

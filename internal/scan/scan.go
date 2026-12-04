@@ -65,7 +65,7 @@ func (s *Scanner) Run(ctx context.Context) {
 func (s *Scanner) Scan(ctx context.Context) error {
 	start := time.Now()
 	err := s.scan(ctx)
-	s.Metrics.ScanDone(start, time.Now(), err == nil)
+	s.Metrics.ScanDone(start, err)
 	if remaining, _ := s.Client.Budget(); remaining >= 0 {
 		s.Metrics.SetRemaining(remaining)
 	}
@@ -77,13 +77,11 @@ func (s *Scanner) Scan(ctx context.Context) error {
 
 func (s *Scanner) scan(ctx context.Context) error {
 	if remaining, reset := s.Client.Budget(); remaining >= 0 && remaining < s.Reserve && time.Now().Before(reset) {
-		s.Metrics.CountError(github.ReasonRateLimited)
 		return &github.Error{Reason: github.ReasonRateLimited, URL: "quota", Reset: reset}
 	}
 
 	repos, err := s.repos(ctx)
 	if err != nil {
-		s.count(err)
 		return err
 	}
 	s.Metrics.SetRepos(len(repos))
@@ -98,7 +96,7 @@ func (s *Scanner) scan(ctx context.Context) error {
 }
 
 // readRepos reads every repo. A repo that fails keeps its previous workflows, and a rate limit stops the rest.
-// It returns the first error that it counted.
+// It returns the first GitHub error, else the cancellation of ctx.
 func (s *Scanner) readRepos(ctx context.Context, repos []github.Repo) (map[string][]metrics.Workflow, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -121,7 +119,7 @@ func (s *Scanner) readRepos(ctx context.Context, repos []github.Repo) (map[strin
 				return nil
 			}
 			next[r.Name] = s.state[r.Name]
-			if s.count(err) && firstErr == nil {
+			if _, ok := errors.AsType[*github.Error](err); ok && firstErr == nil {
 				firstErr = err
 			}
 			if isRateLimited(err) {
@@ -203,16 +201,6 @@ func (s *Scanner) publish() {
 		all = append(all, s.state[name]...)
 	}
 	s.Metrics.SetWorkflows(all)
-}
-
-// count adds err to the error counter. It skips a cancelled context and reports whether it counted.
-func (s *Scanner) count(err error) bool {
-	var ge *github.Error
-	if !errors.As(err, &ge) {
-		return false
-	}
-	s.Metrics.CountError(ge.Reason)
-	return true
 }
 
 func isRateLimited(err error) bool {

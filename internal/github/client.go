@@ -14,7 +14,7 @@ import (
 	"github.com/yama6a/gokit/v2/retryhttp"
 )
 
-// Failure reasons, as exported in gha_exporter_scan_errors_total.
+// Failure reasons of Error.
 const (
 	ReasonUnauthorized = "unauthorized"
 	ReasonForbidden    = "forbidden"
@@ -24,14 +24,6 @@ const (
 	ReasonTransport    = "transport"
 	ReasonDecode       = "decode"
 )
-
-// Reasons lists every failure reason.
-func Reasons() []string {
-	return []string{
-		ReasonUnauthorized, ReasonForbidden, ReasonNotFound, ReasonRateLimited,
-		ReasonServer, ReasonTransport, ReasonDecode,
-	}
-}
 
 // Error is a failed request. Reset is set for ReasonRateLimited and says when the quota returns.
 type Error struct {
