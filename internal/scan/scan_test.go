@@ -249,7 +249,7 @@ func TestUnknownOwner(t *testing.T) {
 
 	require.Equal(t, github.ReasonNotFound, reason(t, err))
 	require.Equal(t, "0", h.value(t, "gha_exporter_scan_success"))
-	require.Equal(t, `gha_exporter_scan_errors_total{reason="not_found"} 1`, h.series(t, "gha_exporter_scan_errors_total")[2])
+	require.Contains(t, h.series(t, "gha_exporter_job_runs_total"), `gha_exporter_job_runs_total{result="error",task="scan"} 1`)
 }
 
 func TestRepoFilterAndPagination(t *testing.T) {
@@ -408,7 +408,7 @@ func TestUnauthorizedKeepsTheOldSeries(t *testing.T) {
 	require.Equal(t, github.ReasonUnauthorized, reason(t, err))
 	require.Equal(t, "1", h.failed(t, "a"))
 	require.Equal(t, "0", h.value(t, "gha_exporter_scan_success"))
-	require.Contains(t, h.series(t, "gha_exporter_scan_errors_total"), `gha_exporter_scan_errors_total{reason="unauthorized"} 1`)
+	require.Contains(t, h.series(t, "gha_exporter_job_runs_total"), `gha_exporter_job_runs_total{result="error",task="scan"} 1`)
 }
 
 func TestServerErrorKeepsOnlyThatRepo(t *testing.T) {
@@ -473,6 +473,21 @@ func TestRateLimitStopsTheScan(t *testing.T) {
 	require.Len(t, h.f.requests(), before, "a scan below the reserve sends nothing")
 }
 
+func TestRetryAfterDate(t *testing.T) {
+	t.Parallel()
+
+	h := newHarness(t)
+	reset := time.Now().Add(time.Hour).UTC()
+	h.f.fail("/users/yama6a", http.StatusTooManyRequests, http.Header{"Retry-After": {reset.Format(http.TimeFormat)}})
+
+	err := h.s.Scan(t.Context())
+
+	var ge *github.Error
+	require.ErrorAs(t, err, &ge)
+	require.Equal(t, github.ReasonRateLimited, ge.Reason)
+	require.WithinDuration(t, reset, ge.Reset, 2*time.Second)
+}
+
 func TestScanBelowReserveIsSkipped(t *testing.T) {
 	t.Parallel()
 
@@ -492,7 +507,7 @@ func TestScanBelowReserveIsSkipped(t *testing.T) {
 	require.Equal(t, github.ReasonRateLimited, reason(t, err))
 	require.Len(t, h.f.requests(), before)
 	require.Equal(t, "0", h.value(t, "gha_exporter_scan_success"))
-	require.Contains(t, h.series(t, "gha_exporter_scan_errors_total"), `gha_exporter_scan_errors_total{reason="rate_limited"} 1`)
+	require.Contains(t, h.series(t, "gha_exporter_job_runs_total"), `gha_exporter_job_runs_total{result="error",task="scan"} 1`)
 }
 
 func TestTokenNeverReachesTheLogs(t *testing.T) {

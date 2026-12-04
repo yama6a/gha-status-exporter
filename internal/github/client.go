@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yama6a/gokit/retryhttp"
+	"github.com/yama6a/gokit/v2/retryhttp"
 )
 
-// Failure reasons, as exported in gha_exporter_scan_errors_total.
+// Failure reasons of Error.
 const (
 	ReasonUnauthorized = "unauthorized"
 	ReasonForbidden    = "forbidden"
@@ -24,14 +24,6 @@ const (
 	ReasonTransport    = "transport"
 	ReasonDecode       = "decode"
 )
-
-// Reasons lists every failure reason.
-func Reasons() []string {
-	return []string{
-		ReasonUnauthorized, ReasonForbidden, ReasonNotFound, ReasonRateLimited,
-		ReasonServer, ReasonTransport, ReasonDecode,
-	}
-}
 
 // Error is a failed request. Reset is set for ReasonRateLimited and says when the quota returns.
 type Error struct {
@@ -218,11 +210,12 @@ func isRateLimit(resp *http.Response) bool {
 }
 
 func rateLimitReset(resp *http.Response) time.Time {
-	if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil {
-		return time.Now().Add(time.Duration(secs) * time.Second)
+	now := time.Now()
+	if d, ok := retryhttp.ParseRetryAfter(resp.Header.Get("Retry-After"), now); ok {
+		return now.Add(d)
 	}
 	if secs, err := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64); err == nil {
 		return time.Unix(secs, 0)
 	}
-	return time.Now().Add(time.Minute)
+	return now.Add(time.Minute)
 }

@@ -26,28 +26,32 @@ counts only completed runs.
 | `gha_workflow_last_run_timestamp_seconds` | gauge | same | `updated_at` of that run |
 | `gha_exporter_build_info` | gauge | `version` | always 1 |
 | `gha_exporter_scan_success` | gauge | none | 1 if the last scan read every repo, else 0. Starts at 0 |
-| `gha_exporter_last_success_timestamp_seconds` | gauge | none | end of the last scan that read every repo. Absent until the first one |
-| `gha_exporter_scan_errors_total` | counter | `reason` | `unauthorized`, `forbidden`, `not_found`, `rate_limited`, `server`, `transport`, `decode` |
+| `gha_exporter_job_runs_total` | counter | `task="scan"`, `result` | scans by result, `success` or `error` |
+| `gha_exporter_job_duration_seconds` | histogram | `task="scan"` | length of each scan |
+| `gha_exporter_job_last_success_timestamp_seconds` | gauge | `task="scan"` | end of the last scan that read every repo. 0 until the first one |
 | `gha_exporter_repos` | gauge | none | repos in the last scan, after filtering |
 | `gha_exporter_rate_limit_remaining` | gauge | none | last `x-ratelimit-remaining` |
-| `gha_exporter_scan_duration_seconds` | gauge | none | length of the last scan |
 
 - `workflow` is the file name, such as `build-push.yaml`. `workflow_name` is the display name.
 - A workflow with no decisive run in its last 20 completed runs has no series.
 - A repo that fails to read keeps its previous series and sets `gha_exporter_scan_success` to 0.
   A repo that leaves the list loses its series.
+- The `job_*` series come from `gokit/jobmetrics`. `/metrics` also has the Go, process and `go_build_info` series.
+- The log line `scan failed` holds the reason of a failed scan.
 
 ## Configuration
 
-| Env | Default | Meaning |
-|---|---|---|
-| `GHA_STATUS_OWNER` | required | user or org whose repos are watched |
-| `GHA_STATUS_TOKEN` | required | fine-grained personal access token |
-| `GHA_STATUS_SCAN_INTERVAL` | `5m` | time between scan starts |
-| `GHA_STATUS_RATE_LIMIT_RESERVE` | `1000` | skip a scan while fewer API requests than this remain |
-| `GHA_STATUS_MAX_RUN_AGE` | `0` | drop a workflow whose deciding run was created longer ago than this. The age counts from creation, so re-running an old run does not bring it back. A Go duration such as `192h`, or whole days such as `8d`. `0` is off |
-| `GHA_STATUS_LISTEN` | `:8080` | probes and `/metrics` |
-| `GHA_STATUS_LOG_LEVEL` | `info` | zap level |
+Each setting is an env var or a flag. A flag wins over its env var. An empty env var counts as unset.
+
+| Env | Flag | Default | Meaning |
+|---|---|---|---|
+| `GHA_STATUS_OWNER` | `--owner` | required | user or org whose repos are watched |
+| `GHA_STATUS_TOKEN` | `--token` | required | fine-grained personal access token |
+| `GHA_STATUS_SCAN_INTERVAL` | `--scan-interval` | `5m` | time between scan starts |
+| `GHA_STATUS_RATE_LIMIT_RESERVE` | `--rate-limit-reserve` | `1000` | skip a scan while fewer API requests than this remain |
+| `GHA_STATUS_MAX_RUN_AGE` | `--max-run-age` | `0` | drop a workflow whose deciding run was created longer ago than this. The age counts from creation, so re-running an old run does not bring it back. A Go duration such as `192h`, or whole days such as `8d`. `0` is off |
+| `GHA_STATUS_LISTEN` | `--listen` | `:8080` | probes and `/metrics` |
+| `GHA_STATUS_LOG_LEVEL` | `--log-level` | `info` | zap level |
 
 A workflow that has not run for a long time, for example in a repo whose Actions are disabled, stops alerting once
 its deciding run is older than the max age. The exporter then drops both series and does not fall back to an older run.
