@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,9 +69,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	for k, v := range rt.header {
-		w.Header()[k] = v
-	}
+	maps.Copy(w.Header(), rt.header)
 	if rt.status != 0 {
 		w.WriteHeader(rt.status)
 		return
@@ -175,7 +174,7 @@ func (h *harness) series(t *testing.T, name string) []string {
 	require.NoError(t, err)
 
 	var out []string
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if strings.HasPrefix(l, name+" ") || strings.HasPrefix(l, name+"{") {
 			out = append(out, l)
 		}
