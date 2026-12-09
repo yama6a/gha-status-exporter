@@ -1,11 +1,11 @@
 module github.com/yama6a/gha-status-exporter
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/prometheus/client_golang v1.25.0
 	github.com/stretchr/testify v1.12.1
-	github.com/yama6a/gokit/v2 v2.10.2
+	github.com/yama6a/gokit/v2 v2.10.3
 	go.uber.org/zap v1.28.0
 	golang.org/x/sync v0.25.0
 )
